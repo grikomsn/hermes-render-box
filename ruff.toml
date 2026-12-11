@@ -1,0 +1,10 @@
+# Lint/format config for the repo's Python (scripts/, tests/, dev/).
+# The scripts run on the Python 3.14 bundled in the Hermes image; CI tests on 3.12+.
+target-version = "py312"
+line-length = 100
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+  "E501", # long lines are left to the formatter
+]

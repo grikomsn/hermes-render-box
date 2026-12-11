@@ -17,11 +17,15 @@
 # See README.md for the measured memory numbers. Stock Hermes sits close to
 # the 512 MB free-plan limit, so this image is best effort, not production.
 #
-# Pin the upstream tag here. Bump and redeploy to upgrade Hermes.
-ARG HERMES_IMAGE=docker.io/nousresearch/hermes-agent:v1.0.1
-FROM ${HERMES_IMAGE}
+# Pin the upstream tag here. Bump and redeploy to upgrade Hermes (Dependabot
+# opens a PR when a new tag is published).
+FROM docker.io/nousresearch/hermes-agent:v1.0.1
 
+# s6-overlay's /init must start as root; it drops to the `hermes` user for
+# every service itself.
+# hadolint ignore=DL3002
 USER root
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Render skill bundle from github.com/render-oss/skills at a pinned commit.
 # Exposed via skills.external_dirs at boot, so Hermes' own skills-sync flow
@@ -63,10 +67,18 @@ RUN chmod 0755 /opt/render-tools/patch-config.py /opt/render-tools/state-sync.py
 #     so two gateway processes never overlap during boot. With the stock
 #     `gateway run` CMD the reconciler's gateway and the CMD's `--replace`
 #     gateway briefly coexist, which OOM-killed one of them in local tests.
+#   - No automatic installs. On a fresh home (every boot without S3 state)
+#     upstream's 01-hermes-setup launches a detached installer for the plugin
+#     catalog's default plugins, a ~175 MB Python process plus a git clone
+#     running next to the ~310 MB gateway. It got the gateway OOM-killed in
+#     every uncapped-CPU test. It starts before our config patch can set
+#     security.allow_lazy_installs, so it has to be the env var, which the
+#     installer checks first. Explicit `hermes plugins install` still works.
 #   - Give s6 enough time on shutdown for the sidecar's final backup. Render
 #     sends SIGTERM and waits 30 s by default before SIGKILL.
 ENV MALLOC_ARENA_MAX=1 \
     HERMES_GATEWAY_BOOTSTRAP_STATE=running \
+    HERMES_DISABLE_LAZY_INSTALLS=1 \
     S6_KILL_GRACETIME=25000
 
 # The image's ENTRYPOINT (s6-overlay /init via entrypoint-dispatch.sh) is
