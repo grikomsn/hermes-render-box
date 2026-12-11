@@ -1,0 +1,14 @@
+#!/command/with-contenv /bin/sh
+# Restore /opt/data from S3-compatible storage before the gateway starts.
+#
+# Runs after the upstream 01-hermes-setup / 015-supervise-perms steps and
+# before 02-reconcile-profiles (cont-init.d runs in lexicographic order),
+# so the restored gateway_state.json and config are what the reconciler sees.
+#
+# Never fails the boot: a failed restore leaves a fresh /opt/data and tells
+# the sidecar not to upload over the good remote copy (see state-sync.py).
+PATH=/command:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+/command/s6-setuidgid hermes /opt/hermes/.venv/bin/python -I /opt/render-tools/state-sync.py restore \
+  || echo "[render-tools] restore step failed; continuing with a fresh /opt/data" >&2
+exit 0

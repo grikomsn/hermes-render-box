@@ -1,0 +1,16 @@
+#!/command/with-contenv /bin/sh
+# Patch /opt/data/config.yaml from env vars on every boot (Render MCP,
+# skill dirs, Webapp on $PORT, low-memory knobs). See patch-config.py.
+PATH=/command:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+HOME_DIR="${HERMES_HOME:-/opt/data}"
+/command/s6-setuidgid hermes /opt/hermes/.venv/bin/python -I /opt/render-tools/patch-config.py "${HOME_DIR}/config.yaml" \
+  || echo "[render-tools] warning: config patch failed; continuing with unmodified config" >&2
+
+# Always boot with the gateway running. A restored backup may carry a
+# stopped state, and on this plan there is no one around to start it.
+if [ "${HERMES_GATEWAY_BOOTSTRAP_STATE:-}" = "running" ]; then
+  printf '{"gateway_state":"running"}\n' > "${HOME_DIR}/gateway_state.json"
+  chown hermes:hermes "${HOME_DIR}/gateway_state.json" 2>/dev/null || true
+fi
+exit 0
