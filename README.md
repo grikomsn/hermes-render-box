@@ -2,6 +2,9 @@
 
 # hermes-render-box
 
+[![CI](https://github.com/grikomsn/hermes-render-box/actions/workflows/ci.yml/badge.svg)](https://github.com/grikomsn/hermes-render-box/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Proof of concept:** [Hermes Agent](https://github.com/NousResearch/hermes-agent) on Render's **free** plan, adapted from Render's [`hermes-render`](https://github.com/render-examples/hermes-render) template (which needs the $25/month `standard` plan).
 
 It keeps what made the original useful:
@@ -64,7 +67,9 @@ What changed from the original template, and why:
 
 ## Deploy
 
-1. Fork this repo, then in Render go to **New → Blueprint** and point it at your fork. Render reads `render.yaml` and prompts for the `sync: false` values. All of them are optional except an LLM key. Leave the rest blank to fill in later.
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/grikomsn/hermes-render-box)
+
+1. Click the button, or fork this repo and in Render go to **New → Blueprint** pointed at your fork. Render reads `render.yaml` and prompts for the `sync: false` values. All of them are optional except an LLM key. Leave the rest blank to fill in later.
 2. **Set up state persistence** (recommended). Without it, every deploy, restart, or OOM starts from an empty agent.
    - In Cloudflare go to **R2 → Create bucket**, then **Manage R2 API tokens → Create token** with *Object Read & Write* on that bucket.
    - Set `STATE_S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, plus `STATE_S3_BUCKET`, `STATE_S3_ACCESS_KEY_ID`, and `STATE_S3_SECRET_ACCESS_KEY`. Keep `STATE_S3_REGION=auto`.
@@ -93,15 +98,23 @@ These are local runs of `nousresearch/hermes-agent:v1.0.1` with podman, `--memor
 Takeaways:
 
 - The stock image fails at boot under 512 MB. The boot reconciler's gateway and the CMD's `gateway run --replace` gateway overlap, and one gets OOM-killed. Starting a single gateway fixes it, and so does `MALLOC_ARENA_MAX=1`.
+- A second boot-time OOM only shows up with uncapped CPU. On a fresh home (which means every boot without S3), Hermes installs its catalog's default plugins: `google`, QQ, WeChat, and a mobile-app connector. Each install runs a ~175 MB Python process plus a `git` clone next to the ~310 MB gateway. The installer starts during upstream's first boot step, before any config patch, so the image sets upstream's `HERMES_DISABLE_LAZY_INSTALLS=1`. Explicit `hermes plugins install` still works, ideally while the agent is idle. Set the variable to `0` to restore upstream behavior.
 - Steady state leaves only **~50–100 MB of headroom**. The browser tool (Chromium) would certainly OOM. So would big tool outputs, long contexts, or several concurrent conversations.
 - **0.1 CPU is slow.** Turns spend 30–90 s in local CPU work before the LLM latency even starts. Render's free CPU may burst higher than a hard 0.1 cap, but these numbers assume it doesn't.
 - The S3 sidecar works end to end. A fresh container with no volume restored an earlier conversation. The final backup on SIGTERM finished within Render's default 30 s grace, just barely, at 0.1 CPU. A failed restore (for example a 403) blocks backups for that boot, so an empty disk never overwrites the good copy.
 
 ### Reproduce
 
-```bash
-python3 -m unittest discover -s tests          # unit tests (no container needed)
+[`dev/smoke.sh`](dev/smoke.sh) automates the whole check. It boots the image under a 512 MB cap with a throwaway S3 server and a mock LLM, runs a tool-calling turn, backs up, restores into a fresh container, and fails on any OOM kill. CI runs it on every pull request.
 
+```bash
+docker build -t hermes-render-box:smoke .
+dev/smoke.sh hermes-render-box:smoke            # add SMOKE_CPUS=0.1 to mimic the free plan's CPU
+```
+
+To poke at it by hand:
+
+```bash
 docker build -t hermes-render-box .
 python3 dev/mock_llm.py 18080 /tmp/mock.log &   # fake LLM
 cp .env.example .env                            # then fill in the sign-in vars, and:
@@ -120,6 +133,7 @@ docker run --rm -p 10000:10000 --memory=512m --memory-swap=512m --cpus=0.1 \
 - **Free instance hours.** Render gives 750 free instance hours per month per workspace. One service kept awake 24/7 uses ~744, so a second free service in the same workspace will run out.
 - **Data-loss window.** Up to `STATE_BACKUP_INTERVAL` (10 min) of state is lost on an OOM kill or crash. Only a clean SIGTERM gets the final backup.
 - **The backup is a plain zip of `/opt/data`, not `hermes backup` output.** Logs, caches, checkpoints, browser profiles, and SQLite sidecar files are excluded. It's restored by unzipping, not by `hermes import`.
+- **No automatic plugin installs.** Default catalog plugins such as `google` aren't installed, because of the boot OOM above. Run `hermes plugins install <name>` explicitly if you need one. The plugin lands in `/opt/data/plugins` and survives restarts through the S3 backup.
 - **No Render Shell or SSH** on free instances. Debug with the **Logs** tab, or ask the agent to call `mcp_render_list_logs`.
 
 ## Security
@@ -132,7 +146,11 @@ This repo shares the original template's two security surfaces, with one improve
 
 ## Updating
 
-Bump `HERMES_IMAGE` (Hermes) or `RENDER_SKILLS_REF` (skills) in the [`Dockerfile`](Dockerfile), push, and trigger a manual deploy (`autoDeployTrigger: off`). State comes back from S3. Hermes ships often, so re-run the 512 MB measurement before trusting a new version on the free plan.
+Bump the `FROM` tag (Hermes) or `RENDER_SKILLS_REF` (skills) in the [`Dockerfile`](Dockerfile), push, and trigger a manual deploy (`autoDeployTrigger: off`). Dependabot opens PRs for new Hermes tags, and CI's smoke test boots each one under the 512 MB limit. State comes back from S3. Hermes ships often, so re-run the 512 MB measurement before trusting a new version on the free plan.
+
+## Contributing
+
+Reports from real Render deploys are the most useful contribution right now. See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, and [SECURITY.md](SECURITY.md) for reporting vulnerabilities privately. This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
 ## License
 

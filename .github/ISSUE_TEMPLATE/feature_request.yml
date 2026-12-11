@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest an improvement to this template.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do that the template makes hard?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What would you change? Note any memory or boot-time cost on the 512 MB / 0.1 CPU free plan.
+    validations:
+      required: true

@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in this template (image, Blueprint, backup sidecar) doesn't work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report! Please **remove secrets** (API keys, S3 credentials, passwords, bot tokens) from anything you paste.
+        Problems in Hermes itself belong in [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent/issues).
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      options:
+        - Render free plan
+        - Render paid plan
+        - Local Docker / Podman
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit / Hermes image tag
+      description: The commit SHA you deployed, and the `FROM` tag if you changed it.
+      placeholder: "abc1234, nousresearch/hermes-agent:v1.0.1"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Render's Logs tab around the problem. Lines starting with `[render-tools]` are this repo's.
+      render: text
+  - type: textarea
+    id: memory
+    attributes:
+      label: Memory / OOM details
+      description: If the service restarted, did Render report it as out of memory? Any peak-memory numbers?

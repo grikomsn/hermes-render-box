@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Hermes Agent bugs and features
+    url: https://github.com/NousResearch/hermes-agent/issues
+    about: Problems in Hermes itself (gateway, Webapp, tools, models) belong upstream.
+  - name: Render platform questions
+    url: https://render.com/docs
+    about: Questions about Render's free plan, billing, or dashboard.
+  - name: Security vulnerability
+    url: https://github.com/grikomsn/hermes-render-box/security/advisories/new
+    about: Report security issues privately, not as a public issue.
