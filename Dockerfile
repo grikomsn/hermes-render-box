@@ -24,7 +24,7 @@ FROM docker.io/nousresearch/hermes-agent:v1.0.1
 # s6-overlay's /init must start as root; it drops to the `hermes` user for
 # every service itself.
 # hadolint ignore=DL3002
-USER root
+USER 0
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Render skill bundle from github.com/render-oss/skills at a pinned commit.
