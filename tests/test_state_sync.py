@@ -39,8 +39,8 @@ class ArchiveTests(unittest.TestCase):
         self._write("config.yaml", "a: 1")
         self._write("memories/MEMORY.md", "remember")
         self._write("skills/mine/SKILL.md", "skill")
-        self._write("logs/agent.log")            # root logs/ excluded
-        self._write("checkpoints/abc/x")         # excluded anywhere
+        self._write("logs/agent.log")  # root logs/ excluded
+        self._write("checkpoints/abc/x")  # excluded anywhere
         self._write("skills/mine/node_modules/m.js")
         self._write("gateway.pid")
         self._write("kanban/.dispatcher.lock")
@@ -55,8 +55,9 @@ class ArchiveTests(unittest.TestCase):
         db.close()
         self.assertEqual(errors, [])
         names = set(zipfile.ZipFile(zip_path).namelist())
-        self.assertEqual(names, {".env", "config.yaml", "memories/MEMORY.md",
-                                 "skills/mine/SKILL.md", "state.db"})
+        self.assertEqual(
+            names, {".env", "config.yaml", "memories/MEMORY.md", "skills/mine/SKILL.md", "state.db"}
+        )
         self.assertEqual(count, 5)
 
         restored = self.root / "restored"
@@ -78,6 +79,7 @@ class ArchiveTests(unittest.TestCase):
 class ConfigTests(unittest.TestCase):
     def test_no_bucket_means_disabled(self):
         import os
+
         saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("STATE_S3_")}
         try:
             self.assertIsNone(ss.s3_config())

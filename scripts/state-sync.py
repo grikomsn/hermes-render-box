@@ -29,6 +29,7 @@ Safety rule: if a restore fails for any reason other than "no backup yet",
 the script writes a marker that blocks every backup for the rest of this
 boot. A fresh, empty /opt/data must never overwrite a good remote copy.
 """
+
 from __future__ import annotations
 
 import datetime as _dt
@@ -49,9 +50,18 @@ LAST_DAILY_MARKER = RUN_DIR / "last-daily"
 
 # Mirrors the exclusions `hermes backup` documents, plus runtime-only files.
 EXCLUDE_DIR_NAMES = {
-    "checkpoints", "browser-profile", "browser-profiles", "browser_profiles",
-    "node_modules", "__pycache__", ".cache", ".npm", "lost+found",
-    "portal-recovery", "backups", "state-snapshots",
+    "checkpoints",
+    "browser-profile",
+    "browser-profiles",
+    "browser_profiles",
+    "node_modules",
+    "__pycache__",
+    ".cache",
+    ".npm",
+    "lost+found",
+    "portal-recovery",
+    "backups",
+    "state-snapshots",
 }
 EXCLUDE_ROOT_DIRS = {"logs", "models", "runtimes", "node", "cache"}
 EXCLUDE_SUFFIXES = (".db-wal", ".db-shm", ".db-journal", ".lock", ".pid", ".sock", ".tmp")
@@ -81,18 +91,33 @@ def s3_config() -> dict | None:
     return cfg
 
 
-def _curl(cfg: dict, method: str, key: str, *, upload: Path | None = None,
-          download: Path | None = None) -> int:
+def _curl(
+    cfg: dict, method: str, key: str, *, upload: Path | None = None, download: Path | None = None
+) -> int:
     """Run one signed S3 request. Returns the HTTP status (0 on transport error)."""
     url = f"{cfg['endpoint']}/{cfg['bucket']}/{key}"
     cmd = [
-        "curl", "-sS", "--retry", "3", "--retry-all-errors", "--connect-timeout", "15",
-        "--max-time", "300", "-o", str(download) if download else "/dev/null",
-        "-w", "%{http_code}", "-X", method,
-        "--aws-sigv4", f"aws:amz:{cfg['region']}:s3",
+        "curl",
+        "-sS",
+        "--retry",
+        "3",
+        "--retry-all-errors",
+        "--connect-timeout",
+        "15",
+        "--max-time",
+        "300",
+        "-o",
+        str(download) if download else "/dev/null",
+        "-w",
+        "%{http_code}",
+        "-X",
+        method,
+        "--aws-sigv4",
+        f"aws:amz:{cfg['region']}:s3",
         # Credentials go through a curl config on stdin, never argv, so they
         # don't show up in `ps` for other processes in the container.
-        "-K", "-",
+        "-K",
+        "-",
     ]
     if upload:
         cmd += ["-T", str(upload), "-H", "Content-Type: application/zip"]
@@ -119,17 +144,17 @@ def _excluded(rel: Path, is_dir: bool) -> bool:
         return True
     if any(p in EXCLUDE_DIR_NAMES for p in (parts if is_dir else parts[:-1])):
         return True
-    if not is_dir and (rel.name in EXCLUDE_FILES or rel.name.endswith(EXCLUDE_SUFFIXES)):
-        return True
-    return False
+    return not is_dir and (rel.name in EXCLUDE_FILES or rel.name.endswith(EXCLUDE_SUFFIXES))
 
 
 def build_archive(home: Path, dest: Path) -> tuple[int, list[str]]:
     """Zip `home` into `dest`. Returns (file_count, errors)."""
     errors: list[str] = []
     count = 0
-    with tempfile.TemporaryDirectory(dir=dest.parent) as snapdir, \
-            zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    with (
+        tempfile.TemporaryDirectory(dir=dest.parent) as snapdir,
+        zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf,
+    ):
         for root, dirs, files in os.walk(home, followlinks=False):
             root_path = Path(root)
             rel_root = root_path.relative_to(home)
@@ -194,8 +219,10 @@ def cmd_restore(cfg: dict) -> int:
             return 0
         if code != 200:
             BLOCK_MARKER.write_text(f"restore failed with HTTP {code}\n")
-            log(f"restore FAILED (HTTP {code}); backups are blocked for this boot "
-                "so the empty disk can't overwrite the remote copy")
+            log(
+                f"restore FAILED (HTTP {code}); backups are blocked for this boot "
+                "so the empty disk can't overwrite the remote copy"
+            )
             return 1
         try:
             n = safe_extract(zip_path, HOME)
@@ -229,11 +256,11 @@ def cmd_backup(cfg: dict) -> int:
             return 1
         log(f"backed up {count} files ({size // 1024} KB) to s3://{cfg['bucket']}/{key}")
         # One extra copy per UTC day, so a bad `latest` can be rolled back.
-        today = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d")
+        today = _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%d")
         last = LAST_DAILY_MARKER.read_text().strip() if LAST_DAILY_MARKER.exists() else ""
-        if last != today:
-            if _curl(cfg, "PUT", f"{cfg['prefix']}/daily/{today}.zip", upload=zip_path) == 200:
-                LAST_DAILY_MARKER.write_text(today + "\n")
+        daily_key = f"{cfg['prefix']}/daily/{today}.zip"
+        if last != today and _curl(cfg, "PUT", daily_key, upload=zip_path) == 200:
+            LAST_DAILY_MARKER.write_text(today + "\n")
     return 1 if errors else 0
 
 
