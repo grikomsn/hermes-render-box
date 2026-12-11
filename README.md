@@ -16,9 +16,9 @@ It also works around the three things the free plan takes away:
 
 | Free plan limit | What this repo does |
 |---|---|
-| **512 MB RAM, 0.1 CPU** | Tunes Hermes for low memory and starts exactly one gateway process. The measured peak is ~465 MB, so it fits, but only just. See [Measurements](#measurements). |
+| **512 MB RAM, 0.1 CPU** | Tunes Hermes for low memory and starts exactly one gateway process. It measures ~325–380 MB of non-reclaimable memory, so it fits, but with little headroom. See [Measurements](#measurements). |
 | **No persistent disk** | A sidecar zips `/opt/data` to any S3-compatible bucket (Cloudflare R2's free tier works) every 10 min and on shutdown. Boot restores it. |
-| **Spins down after 15 idle min** | A keep-alive pings the public URL every 10 min. A cold boot takes ~8 min on 0.1 CPU, which is far longer than any request waits. |
+| **Spins down after 15 idle min** | A keep-alive pings the public URL every 10 min. A cold boot takes ~3.5 min on 0.1 CPU, which is far longer than any request waits. |
 
 It's also updated for Hermes **v1.0.1**. Upstream moved to s6-overlay, and the gateway now serves the Webapp itself with built-in sign-in. That makes the public URL safe to expose with a password, which the original template couldn't do.
 
@@ -74,7 +74,7 @@ What changed from the original template, and why:
    - In Cloudflare go to **R2 → Create bucket**, then **Manage R2 API tokens → Create token** with *Object Read & Write* on that bucket.
    - Set `STATE_S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, plus `STATE_S3_BUCKET`, `STATE_S3_ACCESS_KEY_ID`, and `STATE_S3_SECRET_ACCESS_KEY`. Keep `STATE_S3_REGION=auto`.
    - Any other S3-compatible store works too (B2, S3, Tigris, MinIO). Set `STATE_S3_REGION` to the region it expects.
-3. The first deploy builds the image. The upstream base image is ~1.2 GB compressed. Boot then takes **~8 minutes** on 0.1 CPU before `/api/status` turns healthy.
+3. The first deploy builds the image. The upstream base image is ~1.2 GB compressed. Boot then takes **~3.5 minutes** on 0.1 CPU before `/api/status` turns healthy.
 4. Open `https://<service>.onrender.com`. Sign in as `admin` with the generated `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD`, found under **Environment** in the Render Dashboard.
 
 Set API keys and tokens as **Render env vars**, not in the Webapp. Webapp edits go to `/opt/data/.env`, which only survives through the S3 backup, and is lost if a crash lands before the next backup. Render env vars always win.
@@ -87,13 +87,15 @@ Set API keys and tokens as **Render env vars**, not in the Webapp. Webapp edits 
 
 ## Measurements
 
-These are local runs of `nousresearch/hermes-agent:v1.0.1` with podman, `--memory=512m --memory-swap=512m`, against a mock OpenAI-compatible LLM ([`dev/mock_llm.py`](dev/mock_llm.py)). "Turn" means one chat request in which the model calls the `terminal` tool once and then answers.
+These are local runs of `nousresearch/hermes-agent:v1.0.1` with podman, `--memory=512m --memory-swap=512m`, against a mock OpenAI-compatible LLM ([`dev/mock_llm.py`](dev/mock_llm.py)). "—" means not measured by that run. "Turn" means one chat request in which the model calls the `terminal` tool once and then answers.
 
 | Setup | CPU | Boot to healthy | Idle RSS | Peak | One tool turn | OOM kills |
 |---|---|---|---|---|---|---|
 | Stock image, stock `gateway run` CMD | 1.0 | ~1–2 min | ~410–435 MB | **512 MB (limit)** | ~6 s | **1** (at boot) |
 | Stock + `MALLOC_ARENA_MAX=1` | 0.1 | ~4 min (API only) | ~275 MB right after boot | 443 MB | 91 s | 0 |
-| **This repo** (S3 restore, Webapp, sidecar) | 0.1 | **~7.7 min** | ~400–440 MB | **465 MB** (during boot) | 30–50 s | 0 |
+| This repo before disabling lazy installs | 0.1 | ~7.7 min | ~400–440 MB | 465 MB (during boot) | 30–50 s | 0 at 0.1 CPU, 1–3 uncapped |
+| **This repo** (`dev/smoke.sh`) | 0.1 | **~3.5 min** | **~325–380 MB** anon | — | — | **0** |
+| **This repo** (`dev/smoke.sh`, CI runner) | uncapped | **16 s** | ~325–375 MB anon | — | — | **0** |
 
 Takeaways:
 
@@ -129,7 +131,7 @@ docker run --rm -p 10000:10000 --memory=512m --memory-swap=512m --cpus=0.1 \
 - **Not deployed yet.** Several things are unverified on Render itself:
   - Whether Render's edge proxy sits in `10.0.0.0/8`. This matters for `dashboard.trusted_proxies` and Secure sign-in cookies; override it with `WEBAPP_TRUSTED_PROXIES`.
   - Whether a self-ping through `RENDER_EXTERNAL_URL` counts as inbound traffic. If it doesn't, use an external pinger instead, such as UptimeRobot or cron-job.org hitting `/api/status` every 5–10 min.
-  - Whether the ~8 min cold boot fits Render's deploy timeout.
+  - Whether the ~3.5 min cold boot fits Render's deploy timeout.
 - **Free instance hours.** Render gives 750 free instance hours per month per workspace. One service kept awake 24/7 uses ~744, so a second free service in the same workspace will run out.
 - **Data-loss window.** Up to `STATE_BACKUP_INTERVAL` (10 min) of state is lost on an OOM kill or crash. Only a clean SIGTERM gets the final backup.
 - **The backup is a plain zip of `/opt/data`, not `hermes backup` output.** Logs, caches, checkpoints, browser profiles, and SQLite sidecar files are excluded. It's restored by unzipping, not by `hermes import`.
