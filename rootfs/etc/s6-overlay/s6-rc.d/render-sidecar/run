@@ -1,0 +1,5 @@
+#!/command/with-contenv /bin/sh
+# s6 longrun: periodic S3 backup of /opt/data + optional keep-alive ping.
+PATH=/command:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+exec /command/s6-setuidgid hermes /opt/render-tools/sidecar.sh

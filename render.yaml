@@ -1,0 +1,87 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+#
+# Hermes Agent on Render's FREE plan: proof of concept.
+# https://github.com/NousResearch/hermes-agent
+#
+# Free-tier adaptation of https://github.com/render-examples/hermes-render.
+# One Docker web service on `plan: free` (512 MB RAM, 0.1 CPU, no disk):
+#   - The gateway serves the Hermes Webapp on $PORT behind its built-in
+#     username/password sign-in (the credentials below are generated at
+#     first deploy; read them from the Environment tab).
+#   - The free plan has no persistent disk, so /opt/data is backed up to
+#     S3-compatible storage (Cloudflare R2's free tier works) when the
+#     STATE_S3_* vars are set. Without them, every restart starts from zero.
+#   - KEEPALIVE=1 pings the public URL every 10 minutes so the service never
+#     hits the 15-minute idle spin-down. A cold boot takes minutes on 0.1 CPU,
+#     far longer than an incoming request will wait.
+#
+# Stock Hermes uses ~400-470 MB of the 512 MB, so expect OOM restarts under
+# heavy use. See README.md for measurements.
+
+services:
+  - type: web
+    name: hermes
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    autoDeployTrigger: off
+    # Public, unauthenticated status endpoint of the gateway Webapp.
+    healthCheckPath: /api/status
+
+    envVars:
+      # --- Webapp sign-in (required: a non-loopback Webapp refuses to start
+      # without a sign-in provider). Username/password are fine for a PoC;
+      # see README for OAuth/OIDC options.
+      - key: HERMES_DASHBOARD_BASIC_AUTH_USERNAME
+        value: admin
+      - key: HERMES_DASHBOARD_BASIC_AUTH_PASSWORD
+        generateValue: true
+      # Signs session cookies. Fixed so a restart doesn't log you out.
+      - key: HERMES_DASHBOARD_BASIC_AUTH_SECRET
+        generateValue: true
+
+      # --- LLM. Set keys here, not in the Webapp: with no disk, Webapp edits
+      # only survive restarts if S3 backups are configured.
+      # The upstream default model routes through OpenRouter.
+      - key: OPENROUTER_API_KEY
+        sync: false
+      # Optional overrides written into config.yaml on every boot, e.g.
+      # HERMES_RENDER_PROVIDER=anthropic, HERMES_RENDER_MODEL=claude-sonnet-4-6.
+      - key: HERMES_RENDER_PROVIDER
+        sync: false
+      - key: HERMES_RENDER_MODEL
+        sync: false
+
+      # --- Render MCP server (optional). Full MCP tool access for whatever
+      # the key's Render role allows. See README "Security".
+      - key: RENDER_MCP_API_KEY
+        sync: false
+
+      # --- State persistence to S3-compatible storage (optional but
+      # strongly recommended). R2: endpoint is
+      # https://<account-id>.r2.cloudflarestorage.com, region "auto".
+      - key: STATE_S3_ENDPOINT
+        sync: false
+      - key: STATE_S3_BUCKET
+        sync: false
+      - key: STATE_S3_ACCESS_KEY_ID
+        sync: false
+      - key: STATE_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: STATE_S3_REGION
+        value: auto
+      - key: STATE_S3_PREFIX
+        value: hermes
+
+      # --- Keep the free instance awake (uses ~744 of the 750 free instance
+      # hours per month: don't run a second free service in this workspace).
+      - key: KEEPALIVE
+        value: "1"
+
+      # --- Chat platforms (optional). Telegram long-polls outbound, so it
+      # works on the free plan as long as KEEPALIVE keeps the instance up.
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_ALLOWED_USERS
+        sync: false
