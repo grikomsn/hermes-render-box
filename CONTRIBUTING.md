@@ -22,7 +22,7 @@ uvx ruff@0.17.6 check scripts tests dev
 uvx ruff@0.17.6 format --check scripts tests dev
 uvx --from shellcheck-py shellcheck -s sh scripts/sidecar.sh rootfs/etc/cont-init.d/* rootfs/etc/s6-overlay/s6-rc.d/render-sidecar/run
 uvx --from shellcheck-py shellcheck dev/smoke.sh
-docker run --rm -i hadolint/hadolint:v2.12.0 < Dockerfile
+docker run --rm -i ghcr.io/hadolint/hadolint:v2.15.1 hadolint --failure-threshold info - < Dockerfile
 uvx --from check-jsonschema==0.39.0 check-jsonschema --schemafile https://render.com/schema/render.yaml.json render.yaml
 
 # End-to-end smoke test: 512 MB cap, throwaway S3 + mock LLM.
