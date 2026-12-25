@@ -19,7 +19,7 @@
 #
 # Pin the upstream tag here. Bump and redeploy to upgrade Hermes (Dependabot
 # opens a PR when a new tag is published).
-FROM docker.io/nousresearch/hermes-agent:v1.0.1
+FROM docker.io/nousresearch/hermes-agent:v1.0.7
 
 # s6-overlay's /init must start as root; it drops to the `hermes` user for
 # every service itself.
